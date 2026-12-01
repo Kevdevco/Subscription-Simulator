@@ -1,0 +1,1319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#091322">
+<title>Subscription Exit Simulator</title>
+<meta name="description" content="Classroom simulation for the talk 'When Ownership Expires': sign up to a software subscription, then try to leave, and count the taps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ================= Reset ================= */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+html, body { margin: 0; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+ul { padding: 0; list-style: none; }
+button, input { font: inherit; color: inherit; }
+button, a, label, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* ================= Tokens (taken from the deck) ================= */
+:root {
+  --studio-backdrop: #2A2B2E;
+  --navy: #091322;
+  --paper: #FFFFFF;
+  --wash: #F6F5F2;
+  --ink: #141518;
+  --ink-soft: #5F6167;
+  --ink-muted: #8A8C92;
+  --rule: #E3E1DC;
+  --rule-strong: #D5D2CA;
+  --danger: #7A2828; --danger-bg: #F7F2F1; --danger-rule: #DFCECC;
+  --amber: #6B4D32;  --amber-bg: #F6F3EE;  --amber-rule: #DED5C7;
+  --ok: #264A39;     --ok-bg: #F2F5F3;     --ok-rule: #CCD8D1;
+
+  --serif: "Instrument Serif", "Cormorant Garamond", "Times New Roman", Georgia, serif;
+  --font: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --sys: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --strip-h: 40px;
+  --dock-h: 64px;
+}
+
+body {
+  background-color: var(--studio-backdrop);
+  background-image: radial-gradient(circle at 14% 36%, #45474C 0%, #2A2B2E 45%, #1B1C1F 100%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; }
+[tabindex="-1"]:focus { outline: none; }
+
+/* ================= Deck primitives ================= */
+.kicker {
+  display: inline-flex; align-items: center; gap: 9px;
+  font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--ink);
+}
+.kicker::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 0;
+  font-family: var(--font); font-size: 11px; font-weight: 600; letter-spacing: 0.11em; text-transform: uppercase;
+  border: 1px solid var(--rule-strong); background: var(--wash); color: var(--ink); white-space: nowrap; line-height: 1.4;
+}
+.pill--dark { background: var(--navy); border-color: var(--navy); color: #fff; }
+.pill--ok { background: var(--ok-bg); border-color: var(--ok-rule); color: var(--ok); }
+.pill--danger { background: var(--danger-bg); border-color: var(--danger-rule); color: var(--danger); }
+.mkt__label {
+  align-self: flex-start; flex-shrink: 0;
+  font-family: var(--font); font-size: 10.5px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase;
+  color: #fff; background: var(--navy); padding: 4px 9px; line-height: 1.4;
+}
+.sources {
+  display: flex; align-items: baseline; gap: 10px;
+  padding-top: 12px; border-top: 1px solid var(--rule);
+  font-family: var(--font); font-size: 13px; line-height: 1.45; color: var(--ink-muted);
+}
+.sources::before {
+  content: "SOURCES"; flex: 0 0 auto;
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.16em;
+  padding: 2px 7px; background: var(--wash); border: 1px solid var(--rule); color: var(--ink-soft);
+}
+.watermark {
+  position: absolute; top: 14px; right: 18px; z-index: 0;
+  font-family: var(--serif); font-style: italic; font-size: 104px; font-weight: 400;
+  line-height: 0.85; letter-spacing: -0.03em; color: rgba(20, 21, 24, 0.055);
+  pointer-events: none; user-select: none;
+}
+
+/* ================= Top strip (deck chrome) ================= */
+.strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: var(--strip-h); padding: 0 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+}
+.strip .kicker { color: #fff; font-size: 11px; }
+.strip__note { font-size: 12px; color: rgba(255, 255, 255, 0.62); text-align: right; }
+.strip .long { display: none; }
+
+/* ================= Shell (desktop: side panel + phone frame) ================= */
+.shell {
+  display: grid;
+  grid-template-columns: 340px 420px;
+  justify-content: center;
+  align-items: center;
+  gap: 64px;
+  min-height: calc(100vh - var(--strip-h));
+  min-height: calc(100dvh - var(--strip-h));
+  padding: 24px;
+}
+.side { display: flex; flex-direction: column; gap: 14px; }
+.side__head .kicker { color: rgba(255, 255, 255, 0.85); }
+.side__title { font-family: var(--serif); font-size: 46px; font-weight: 400; line-height: 1.0; letter-spacing: -0.02em; color: #fff; margin-top: 10px; }
+.card { background: var(--paper); border: 1px solid var(--rule); border-top: 2px solid var(--ink); padding: 16px 18px; color: var(--ink); }
+.card__label { font-size: 11px; margin-bottom: 8px; }
+.task { font-family: var(--serif); font-size: 27px; line-height: 1.08; letter-spacing: -0.015em; }
+.score { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.score th, .score td { padding: 7px 4px; text-align: right; border-bottom: 1px solid var(--rule); font-size: 15px; }
+.score th:first-child, .score td:first-child { text-align: left; color: var(--ink-soft); font-weight: 400; }
+.score thead th { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); border-bottom-color: var(--ink); }
+.score .su { color: var(--ok); font-weight: 600; }
+.score .ca { color: var(--danger); font-weight: 600; }
+.keys li { font-size: 14px; color: var(--ink-soft); margin: 6px 0; }
+.keys kbd, .keys code {
+  font-family: var(--font); font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
+  padding: 2px 7px; border: 1px solid var(--rule-strong); background: var(--wash); color: var(--ink);
+}
+.side__chrome {
+  display: flex; justify-content: space-between; gap: 12px; padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55);
+}
+
+/* HUD / dock */
+.dock {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 0;
+  background: var(--paper); border: 1px solid var(--rule); border-top: 2px solid var(--ink); padding: 14px 16px;
+  color: var(--ink);
+}
+.hud__phase {
+  font-family: var(--font); font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 4px 9px; border: 1px solid var(--rule-strong); background: var(--wash); color: var(--ink-soft); white-space: nowrap;
+}
+.hud__phase[data-phase="signup"] { background: var(--ok-bg); border-color: var(--ok-rule); color: var(--ok); }
+.hud__phase[data-phase="cancel"] { background: var(--danger-bg); border-color: var(--danger-rule); color: var(--danger); }
+.hud__stat { padding: 0 12px; border-left: 1px solid var(--rule); min-width: 58px; margin-left: 10px; }
+.hud__stat + .hud__stat { margin-left: 0; }
+.hud__stat b { display: block; font-size: 24px; font-weight: 400; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.hud__stat span { font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); }
+.dock__tools { display: flex; gap: 8px; width: 100%; }
+.tool {
+  min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 0;
+  border: 1px solid var(--ink); background: var(--paper); color: var(--ink);
+  font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+  cursor: pointer; white-space: nowrap;
+}
+#btn-reset { font-size: 20px; letter-spacing: 0; font-weight: 500; }
+.tool[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* Phone frame (desktop / projector) */
+.device {
+  position: relative;
+  width: 420px;
+  height: min(880px, calc(100vh - var(--strip-h) - 48px));
+  height: min(880px, calc(100dvh - var(--strip-h) - 48px));
+  background: #0B0B0C; border-radius: 52px; padding: 12px;
+  box-shadow: 0 36px 96px rgba(0, 0, 0, 0.46), inset 0 0 0 2px #2A2A2E;
+}
+.device__screen {
+  width: 100%; height: 100%;
+  border-radius: 40px; overflow-x: hidden; overflow-y: auto;
+  background: var(--paper); position: relative;
+  scrollbar-width: none;
+}
+.device__screen::-webkit-scrollbar { display: none; }
+
+/* ================= Shared screen parts ================= */
+.screen { min-height: 100%; display: flex; flex-direction: column; }
+.screen > .body { flex: 1; }
+.based { margin: 10px 20px 18px; border-top: 1px solid var(--rule); font-family: var(--font); font-size: 12.5px; line-height: 1.45; color: var(--ink-muted); }
+.based summary { min-height: 44px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; font-weight: 500; color: var(--ink-soft); }
+.based summary::-webkit-details-marker { display: none; }
+.based summary::before {
+  content: "SOURCES"; flex: 0 0 auto; font-size: 9.5px; font-weight: 600; letter-spacing: 0.16em;
+  padding: 2px 7px; background: var(--wash); border: 1px solid var(--rule); color: var(--ink-soft);
+}
+.based summary::after { content: "+"; margin-left: auto; font-size: 18px; font-weight: 400; }
+.based[open] summary::after { content: "\2013"; }
+.based p { padding-bottom: 6px; }
+.simtag {
+  font-family: var(--font); font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; line-height: 1.4;
+  color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-rule); border-radius: 0;
+  padding: 3px 7px; white-space: nowrap;
+}
+.msg { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 6px; font-size: 15px; font-weight: 600; margin-bottom: 18px; }
+.msg small { font-size: 14px; font-weight: 400; }
+.msg--ok { background: #E6F4EA; color: #0D6B32; }
+.msg--warn { background: #FFF4CE; color: #6B4A00; }
+.msg--bad { background: #FDE7E9; color: #A4262C; }
+.apps { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.app { width: 40px; height: 40px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: #fff; background: #2B2F36; }
+.fine { font-size: 11px; line-height: 1.45; color: #A8A8A8; }
+.tip { position: relative; display: inline; }
+.tip__btn {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -14px -10px;
+  border: 0; background: none; cursor: pointer; vertical-align: middle;
+}
+.tip__btn i { width: 15px; height: 15px; border: 1px solid #B5B5B5; border-radius: 50%; font-size: 10px; font-style: normal; line-height: 13px; color: #A8A8A8; text-align: center; }
+.tip__box {
+  display: none; margin-top: 8px; background: #2C2C2C; color: #fff; font-size: 13px; line-height: 1.4;
+  padding: 10px 12px; border-radius: 6px;
+}
+.tip.is-open .tip__box { display: block; }
+
+/* Simulator narration (mkt-tag style) and stats (deck stat panel) */
+.sim-note {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 22px;
+  padding: 12px 14px; background: var(--wash); border: 1px solid var(--rule); border-left: 3px solid var(--navy);
+  font-family: var(--font); font-size: 15px; line-height: 1.45; font-weight: 400; color: var(--ink);
+}
+.sim-next, .sim-ghost {
+  display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; gap: 10px;
+  margin-top: 12px; border-radius: 0; border: 1px solid var(--navy); background: var(--navy); color: #fff;
+  font-family: var(--font); font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
+}
+.sim-ghost { background: var(--paper); color: var(--ink); border-color: var(--ink); margin-top: 10px; }
+.sim-stat {
+  margin: 4px 0 6px; padding: 14px 16px 12px;
+  background: var(--paper); border: 1px solid var(--rule); border-top: 2px solid var(--ink);
+  font-family: var(--font); color: var(--ink);
+}
+.sim-stat__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; }
+.sim-stat__row span { padding-left: 12px; border-left: 1px solid var(--rule); font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); }
+.sim-stat__row span:first-child { padding-left: 0; border-left: 0; }
+.sim-stat b { display: block; font-size: 32px; font-weight: 400; line-height: 1.05; letter-spacing: -0.04em; color: var(--ink); text-transform: none; font-variant-numeric: tabular-nums; }
+
+/* Toast */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 16px);
+  background: var(--navy); color: #fff; padding: 12px 18px; border-radius: 0; border-left: 3px solid #fff;
+  font-family: var(--font); font-size: 14px; font-weight: 500; line-height: 1.4;
+  opacity: 0; pointer-events: none; transition: opacity 180ms, transform 220ms var(--ease); z-index: 70;
+  width: max-content; max-width: calc(100vw - 32px); text-align: center;
+}
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Reveal overlay (deck panel) */
+.reveal {
+  position: absolute; inset: 12px; border-radius: 40px; z-index: 60;
+  background: rgba(9, 19, 34, 0.78);
+  display: grid; place-items: center; padding: 20px;
+  animation: fade 260ms ease both;
+}
+.reveal__box {
+  background: var(--paper); border: 1px solid var(--rule); border-top: 2px solid var(--ink); border-radius: 0;
+  padding: 22px 20px; color: var(--ink); font-family: var(--font);
+}
+.reveal__box h3 { font-family: var(--serif); font-size: 36px; font-weight: 400; line-height: 1.02; letter-spacing: -0.02em; margin: 12px 0 12px; }
+.reveal__box > p:not(.sources) { color: var(--ink-soft); margin-bottom: 14px; font-size: 15px; line-height: 1.5; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* X-ray (deck mkt-tag style) */
+.xr { display: none; }
+body.xray-on .xr {
+  display: flex; flex-direction: column; gap: 6px;
+  margin: 10px 0; padding: 10px 12px; text-align: left;
+  background: var(--wash); border: 1px solid var(--rule); border-left: 3px solid var(--navy);
+  font-family: var(--font); font-size: 14px; line-height: 1.4; font-weight: 400; color: var(--ink);
+}
+body.xray-on .xr b {
+  align-self: flex-start; font-size: 10px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase;
+  color: #fff; background: var(--navy); padding: 4px 8px;
+}
+body.xray-on .xr i { font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-muted); }
+body.xray-on .xr-hl { outline: 2px dashed var(--navy); outline-offset: 4px; }
+body.xray-on .fine { color: #2C2C2C; font-size: 13px; }
+
+/* ================= Adobe-style skin ================= */
+.skin-adobe { background: #F8F8F8; color: #2C2C2C; font-family: var(--sys); }
+.ad-modal { padding: 14px 20px 8px; }
+.ad-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.ad-x { width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; display: grid; place-items: center; cursor: pointer; color: #1F1F1F; }
+.ad-steps { font-size: 13px; color: #6E6E6E; margin: 4px 0 6px; }
+.ad-progress { height: 4px; background: #E1E1E1; border-radius: 2px; overflow: hidden; margin-bottom: 18px; }
+.ad-progress i { display: block; height: 100%; background: #3B63FB; }
+.ad-h1 { font-size: 32px; line-height: 1.16; font-weight: 800; letter-spacing: -0.015em; color: #000; margin: 6px 0 12px; }
+.ad-h1--sm { font-size: 28px; }
+.ad-p { font-size: 17px; line-height: 1.5; margin-bottom: 16px; }
+.ad-muted { font-size: 15px; color: #6E6E6E; }
+.ad-select { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: #1473E6; font-size: 18px; cursor: pointer; }
+.ad-card { position: relative; background: #fff; border: 1px solid #D5D5D5; border-radius: 6px; padding: 22px 20px; margin: 10px 0 18px; }
+.ad-card--sel { border: 3px solid #1473E6; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #A9C8F5; }
+.ad-badge { position: absolute; top: 14px; right: 14px; background: #E8C33A; color: #2C2C2C; font-weight: 600; font-size: 15px; padding: 6px 12px; border-radius: 4px; }
+.ad-prod { display: flex; align-items: center; gap: 16px; margin: 34px 0 18px; }
+.ad-prod b { font-size: 22px; font-weight: 700; color: #4B4B4B; }
+.ad-tile { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 12px; background: linear-gradient(135deg, #4F3BD6 0%, #B8408F 55%, #EE8A3C 100%); }
+.ad-feat li { display: flex; gap: 14px; align-items: flex-start; font-size: 17px; line-height: 1.45; margin: 10px 0; }
+.ad-feat svg { flex: 0 0 auto; margin-top: 2px; color: #1F1F1F; }
+.ad-price { font-size: 17px; margin-top: 20px; color: #4B4B4B; }
+.ad-price big { font-size: 28px; color: #000; }
+.ad-btn {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 48px; padding: 0 24px; border-radius: 999px; border: 2px solid transparent;
+  background: #3B63FB; color: #fff; font-size: 17px; font-weight: 700; line-height: 1.2; cursor: pointer;
+}
+.ad-btn--outline { background: transparent; border-color: #2C2C2C; color: #2C2C2C; }
+.ad-btn--block { display: flex; width: 100%; }
+.ad-btn + .ad-btn { margin-top: 12px; }
+.ad-btn[disabled] { background: #E6E6E6; color: #B0B0B0; cursor: not-allowed; }
+.ad-quiet { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: #8E8E8E; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.ad-opt { display: flex; gap: 14px; align-items: flex-start; background: #fff; border: 1px solid #D5D5D5; border-radius: 6px; padding: 16px; margin-bottom: 10px; cursor: pointer; }
+.ad-opt:has(input:checked) { border: 2px solid #1473E6; padding: 15px; }
+.ad-opt input { flex: 0 0 auto; width: 22px; height: 22px; margin: 1px 0 0; accent-color: #1473E6; }
+.ad-opt b { display: block; font-size: 17px; color: #000; }
+.ad-opt span { font-size: 15px; color: #6E6E6E; }
+.ad-opt em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; background: #E5EEFC; color: #1473E6; padding: 2px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
+.ad-ro { display: flex; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #E1E1E1; font-size: 16px; }
+.ad-ro span:first-child { color: #6E6E6E; }
+.ad-bar { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #E1E1E1; }
+.ad-bar .ad-tile { width: 32px; height: 32px; border-radius: 8px; }
+.ad-bar b { font-size: 17px; color: #000; }
+.ad-bar .simtag { margin-left: auto; }
+.ad-page { padding: 24px 20px 8px; }
+.ad-list { background: #fff; border: 1px solid #E1E1E1; border-radius: 8px; overflow: hidden; }
+.ad-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 14px 16px; border: 0; border-bottom: 1px solid #EDEDED; background: #fff; text-align: left; cursor: pointer; }
+.ad-row:last-child { border-bottom: 0; }
+.ad-row b { display: block; font-size: 17px; color: #000; font-weight: 600; }
+.ad-row span { font-size: 14px; color: #6E6E6E; }
+.ad-row svg { flex: 0 0 auto; color: #8E8E8E; }
+.ad-fee { font-size: 44px; font-weight: 800; color: #C9252D; letter-spacing: -0.02em; line-height: 1; margin: 8px 0 10px; }
+.ad-check { width: 64px; height: 64px; border-radius: 50%; background: #E6F4EA; color: #0D6B32; display: grid; place-items: center; margin: 16px 0 12px; }
+
+/* Adobe aftermath: desktop app */
+.skin-desk { background: #1D1D1D; color: #fff; font-family: var(--sys); }
+.desk { padding: 14px 18px 8px; }
+.desk-bar { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 14px; font-weight: 700; }
+.desk-bar .ad-tile { width: 28px; height: 28px; border-radius: 7px; }
+.desk-bar .simtag { margin-left: auto; color: #FF8A80; }
+.locked-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.locked { min-height: 128px; background: #2B2B2B; border: 1px solid #3A3A3A; border-radius: 10px; padding: 16px 6px; text-align: center; color: #fff; cursor: pointer; font-size: 14px; }
+.locked .app { margin: 0 auto 8px; width: 48px; height: 48px; font-size: 18px; filter: grayscale(1); opacity: 0.55; }
+.locked small { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; color: #FF8A80; margin-top: 2px; }
+.files { margin: 18px 0 10px; display: grid; gap: 8px; }
+.files li { background: #262626; border-radius: 8px; padding: 10px 12px; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; }
+.files li span { color: #9A9A9A; font-size: 13px; }
+.skin-desk .based { color: #8A8A8A; }
+
+/* ================= Microsoft-style skin ================= */
+.skin-ms { background: #fff; color: #1B1B1B; font-family: "Segoe UI", var(--sys); }
+.ms-page { width: 100%; max-width: 440px; margin: 0 auto; padding: 24px 24px 8px; }
+.ms-word { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 22px; font-weight: 600; color: #737373; margin: 6px 0 26px; }
+.ms-h1 { font-size: 26px; font-weight: 600; line-height: 1.25; margin-bottom: 10px; }
+.ms-h1--c { text-align: center; }
+.ms-p { font-size: 16px; color: #323130; margin-bottom: 18px; }
+.ms-p--c { text-align: center; }
+.ms-btn {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 44px; padding: 0 20px; border-radius: 4px; border: 1px solid transparent;
+  background: #0067B8; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.ms-btn--sec { background: #fff; color: #1B1B1B; border-color: #8A8886; }
+.ms-btn--block { display: flex; width: 100%; }
+.ms-btn + .ms-btn { margin-top: 12px; }
+.ms-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: #0067B8; font-weight: 600; font-size: 16px; cursor: pointer; }
+.ms-quiet { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: #605E5C; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.ms-tabs { display: flex; gap: 24px; border-bottom: 1px solid #E1DFDD; margin-bottom: 20px; }
+.ms-tab { min-height: 44px; padding: 0; border: 0; border-bottom: 3px solid transparent; background: none; font-size: 16px; font-weight: 600; color: #605E5C; cursor: pointer; }
+.ms-tab--on { color: #1B1B1B; border-bottom-color: #0067B8; }
+.ms-card { background: #fff; border: 1px solid #E1DFDD; border-radius: 6px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1.6px 3.6px rgba(0,0,0,0.13), 0 0.3px 0.9px rgba(0,0,0,0.11); }
+.ms-card h2 { font-size: 20px; font-weight: 600; }
+.ms-sub { font-size: 14px; color: #605E5C; }
+.ms-price { font-size: 26px; font-weight: 600; margin: 10px 0 4px; }
+.ms-price small { font-size: 15px; font-weight: 400; color: #605E5C; }
+.ms-feat { margin: 12px 0 18px; }
+.ms-feat li { display: flex; gap: 10px; font-size: 15px; margin: 8px 0; }
+.ms-feat svg { flex: 0 0 auto; color: #0067B8; margin-top: 2px; }
+.ms-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: #0067B8; color: #fff; margin-bottom: 10px; }
+.ms-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EDEBE9; font-size: 15px; }
+.ms-row .grow { flex: 1; min-width: 0; }
+.ms-row small { display: block; color: #605E5C; font-size: 13px; }
+.ms-av { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; background: #8764B8; color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.ms-foot { margin-top: 28px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 13px; color: #605E5C; }
+.ms-bar { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 8px 16px; border-bottom: 1px solid #E1DFDD; font-weight: 600; font-size: 16px; }
+.ms-bar .simtag { margin-left: auto; }
+.ms-bar .ms-av { width: 32px; height: 32px; }
+.ms-tile { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 12px; background: linear-gradient(135deg, #0F6CBD, #3A96DD); }
+.ms-x { font-weight: 700; color: #A4262C; width: 22px; flex: 0 0 auto; text-align: center; }
+
+/* Outlook-style email */
+.ol-top { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 12px; border-bottom: 1px solid #E1DFDD; color: #0067B8; font-weight: 600; }
+.ol-top .simtag { margin-left: auto; }
+.ol-subj { font-size: 22px; font-weight: 600; line-height: 1.3; padding: 16px 20px 8px; }
+.ol-from { display: flex; gap: 12px; align-items: center; padding: 6px 20px 14px; border-bottom: 1px solid #EDEBE9; font-size: 15px; }
+.ol-from small { display: block; color: #605E5C; font-size: 13px; }
+.ol-av { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; background: #0F6CBD; color: #fff; display: grid; place-items: center; font-weight: 600; }
+.ol-body { padding: 20px 20px 8px; }
+.ol-hero { background: linear-gradient(135deg, #0F6CBD, #6B4FBB); color: #fff; border-radius: 8px; padding: 22px 20px; margin-bottom: 18px; }
+.ol-hero h2 { font-size: 24px; font-weight: 600; line-height: 1.25; }
+
+/* Word-style document */
+.wd-top { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 14px; background: #185ABD; color: #fff; font-weight: 600; }
+.wd-top .simtag { margin-left: auto; color: #fff; }
+.wd-msg { background: #FFF4CE; color: #3B2E00; padding: 10px 14px; font-size: 14px; border-bottom: 1px solid #F0E0A0; }
+.wd-msg b { letter-spacing: 0.03em; }
+.wd-tools { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #E1DFDD; background: #FAF9F8; overflow-x: auto; }
+.rib { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid #E1DFDD; background: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+.rib--off { color: #A19F9D; border-style: dashed; background: transparent; }
+.rib--on { color: #0D6B32; border-color: #B9DCC8; background: #E6F4EA; }
+.wd-page { padding: 24px 22px 8px; font-size: 16px; line-height: 1.65; background: #fff; }
+.wd-page p + p { margin-top: 12px; }
+
+/* ================= Neutral skin: home + results, built like slides ================= */
+.skin-neutral { background: var(--paper); }
+.nt { position: relative; padding: 28px 20px 8px; }
+.nt > * { position: relative; z-index: 1; }
+.nt > .watermark { position: absolute; z-index: 0; }
+.nt-h1 {
+  font-family: var(--serif); font-size: 46px; font-weight: 400; line-height: 1.0; letter-spacing: -0.02em;
+  margin: 14px 0 14px; padding-bottom: 18px; border-bottom: 1px solid var(--rule); text-wrap: balance;
+}
+.nt-lead { font-size: 16px; line-height: 1.5; color: var(--ink-soft); margin-bottom: 20px; }
+.facts { display: grid; gap: 14px; margin: 0 0 24px; }
+.facts li { border-top: 1px solid var(--ink); padding-top: 10px; font-size: 15px; line-height: 1.42; color: var(--ink-soft); }
+.facts li b { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); margin-bottom: 3px; }
+.facts li b::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--ink); flex-shrink: 0; }
+
+.choice {
+  display: flex; flex-direction: column; width: 100%; padding: 0; margin-bottom: 16px; text-align: left; cursor: pointer;
+  background: var(--paper); border: 1px solid var(--rule); border-radius: 0; color: var(--ink); font-family: var(--font);
+}
+.choice:hover { border-color: #BDBAB2; }
+.choice__bar {
+  display: flex; justify-content: space-between; gap: 10px; width: 100%;
+  background: var(--navy); color: #fff; padding: 8px 14px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.choice__bar span:last-child { color: rgba(255, 255, 255, 0.72); }
+.choice__body { display: flex; align-items: center; gap: 14px; padding: 18px 16px 6px; }
+.choice__body .ad-tile, .choice__body .ms-tile { width: 48px; height: 48px; border-radius: 11px; }
+.choice__name { display: block; font-family: var(--serif); font-size: 32px; font-weight: 400; line-height: 1.0; letter-spacing: -0.02em; }
+.choice__sub { display: block; font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+.choice__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 12px 16px 16px; }
+.choice__steps { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-muted); }
+
+.ratio { font-family: var(--serif); font-size: 30px; line-height: 1.1; letter-spacing: -0.015em; margin: 0 0 18px; }
+.ratio b { color: var(--danger); font-weight: 400; }
+.metric { background: var(--paper); border: 1px solid var(--rule); border-top: 2px solid var(--ink); padding: 12px 14px 8px; margin-bottom: 10px; }
+.metric__label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); margin-bottom: 6px; }
+.bar-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 58px; gap: 10px; align-items: center; margin: 6px 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
+.bar-track { height: 10px; background: var(--wash); border: 1px solid var(--rule); overflow: hidden; }
+.bar { height: 100%; width: 0; transition: width 900ms var(--ease) 120ms; }
+.bar--su { background: var(--ok); } .bar--ca { background: var(--danger); }
+.bar-row b { text-align: right; font-size: 18px; font-weight: 400; letter-spacing: -0.02em; color: var(--ink); text-transform: none; font-variant-numeric: tabular-nums; }
+.banner {
+  margin-top: 16px; padding: 16px 18px; background: var(--wash); border: 1px solid var(--rule); border-left: 3px solid var(--navy);
+  font-family: var(--serif); font-size: 25px; line-height: 1.15; letter-spacing: -0.015em; color: var(--ink);
+}
+.nt .sim-note { margin-top: 12px; }
+.nt > .sources { margin-top: 22px; }
+
+/* Simulator overrides for SIMULATED tags that sit on coloured mock bars */
+.wd-top .simtag, .desk-bar .simtag { background: transparent; border-color: currentColor; }
+.skin-desk .based { border-top-color: #333; color: #9A9A9A; }
+.skin-desk .based summary { color: #B8B8B8; }
+.skin-desk .based summary::before { background: #262626; border-color: #3A3A3A; color: #B8B8B8; }
+
+/* ================= Tablet ================= */
+@media (max-width: 1100px) and (min-width: 769px) {
+  .shell { grid-template-columns: 300px 420px; gap: 32px; }
+  .side__title { font-size: 38px; }
+}
+@media (hover: none) and (pointer: coarse) { .keys { display: none; } }
+
+/* ================= Phone: full-screen app + bottom dock ================= */
+@media (max-width: 768px) {
+  body { padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom)); background: var(--paper); }
+  .strip { padding: 0 16px; background: var(--wash); border-bottom: 1px solid var(--rule); color: var(--ink); }
+  .strip .kicker { color: var(--ink); }
+  .strip__note { color: var(--ink-soft); }
+  .shell { display: block; padding: 0; min-height: 0; }
+  .side > :not(.dock) { display: none; }
+  .device { width: auto; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .device__screen {
+    height: auto; border-radius: 0; overflow: visible;
+    min-height: calc(100vh - var(--strip-h) - var(--dock-h));
+    min-height: calc(100dvh - var(--strip-h) - var(--dock-h) - env(safe-area-inset-bottom));
+  }
+  .screen { min-height: inherit; }
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    flex-wrap: nowrap; gap: 0; border: 0; border-top: 1px solid var(--rule);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    min-height: var(--dock-h); background: var(--paper);
+  }
+  .hud__stat { padding: 0 10px; min-width: 0; }
+  .hud__stat b { font-size: 20px; }
+  .hud__stat--screens { display: none; }
+  .dock__tools { width: auto; margin-left: auto; gap: 6px; }
+  .tool { padding: 0 12px; }
+  .reveal { position: fixed; inset: 0; border-radius: 0; }
+  .toast { bottom: calc(var(--dock-h) + 14px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 400px) {
+  .strip .kicker { font-size: 10px; letter-spacing: 0.13em; }
+  .strip__note { font-size: 11px; }
+  .nt-h1 { font-size: 42px; }
+}
+@media (max-width: 359px) {
+  .hud__phase { display: none; }
+  .ad-h1 { font-size: 28px; }
+}
+@media (min-width: 769px) {
+  .strip .long { display: inline; }
+  .strip .short { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="strip" role="note">
+  <span class="kicker">Simulation<span class="long">· When Ownership Expires · Live demo</span></span>
+  <span class="strip__note"><span class="short">Not Adobe or Microsoft</span><span class="long">Not affiliated with Adobe or Microsoft. Flows are illustrative; nothing you tap is sent anywhere.</span></span>
+</div>
+
+<div class="shell">
+  <aside class="side">
+    <div class="side__head">
+      <span class="kicker">When Ownership Expires</span>
+      <p class="side__title">Subscription Exit Simulator</p>
+    </div>
+    <div class="dock" id="dock">
+      <span class="hud__phase" id="hud-phase" data-phase="idle">Ready</span>
+      <div class="hud__stat"><b id="hud-clicks">–</b><span>Taps</span></div>
+      <div class="hud__stat hud__stat--screens"><b id="hud-screens">–</b><span>Screens</span></div>
+      <div class="hud__stat"><b id="hud-time">–</b><span>Time</span></div>
+      <div class="dock__tools">
+        <button class="tool" id="btn-xray" type="button" aria-pressed="false">X-ray</button>
+        <button class="tool" id="btn-reset" type="button" aria-label="Start over">↺</button>
+      </div>
+    </div>
+    <div class="card">
+      <p class="kicker card__label">Task</p>
+      <p class="task" id="task">Pick a company. Sign up, then try to leave.</p>
+    </div>
+    <div class="card">
+      <p class="kicker card__label" id="score-label">Scorecard</p>
+      <table class="score">
+        <thead><tr><th></th><th>Sign up</th><th>Cancel</th></tr></thead>
+        <tbody>
+          <tr><td>Taps</td><td class="su" id="sc-su-c">–</td><td class="ca" id="sc-ca-c">–</td></tr>
+          <tr><td>Screens</td><td class="su" id="sc-su-s">–</td><td class="ca" id="sc-ca-s">–</td></tr>
+          <tr><td>Time</td><td class="su" id="sc-su-t">–</td><td class="ca" id="sc-ca-t">–</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card keys">
+      <p class="kicker card__label">Presenter keys</p>
+      <ul>
+        <li><kbd>X</kbd> X-ray: label the dark patterns</li>
+        <li><kbd>R</kbd> Start over &nbsp; <kbd>H</kbd> Home</li>
+        <li>Links: <code>#adobe</code> <code>#ms</code> · add <code>-xray</code></li>
+      </ul>
+    </div>
+    <p class="side__chrome"><span>When Ownership Expires</span><span>Slide 06 · Live demo</span></p>
+  </aside>
+
+  <div class="device" id="device">
+    <div class="device__screen" id="stage" aria-live="polite"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= Facts (match the deck) ================= */
+  var PRICE = 69.99;                 // Creative Cloud Pro, US$/month (Vigliarolo, 2025)
+  var MONTH = 3, TERM = 12;          // illustrative point in an annual plan
+  var FEE = Math.round((TERM - MONTH) * PRICE * 0.5 * 100) / 100;   // 50% of remaining payments
+  var AUD_OLD = 109, AUD_NEW = 159;  // Microsoft 365 Personal, AUD/year (ACCC, 2025)
+  var PCT = 45;                      // the ACCC's own figure for the Personal increase
+
+  /* ================= State ================= */
+  function blank() { return { signup: { clicks: 0, screens: 0, ms: 0 }, cancel: { clicks: 0, screens: 0, ms: 0 } }; }
+  var S = {
+    screen: 'home', brand: null, phase: null, running: false, t0: 0,
+    xray: false, stats: { adobe: blank(), ms: blank() }, done: { adobe: false, ms: false }, msRevealShown: false
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage');
+  var toastTimer;
+
+  /* ================= Helpers ================= */
+  function xr(label, why, cite) {
+    return '<span class="xr" data-nocount><b>Dark pattern · ' + label + '</b>' + why + '<i>' + cite + '</i></span>';
+  }
+  function money(n) { return 'US$' + n.toFixed(2); }
+  function fmtTime(ms) { return (ms / 1000).toFixed(1) + 's'; }
+
+  var I = {
+    check: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
+    down: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
+    back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 6 9 12 15 18"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>',
+    tick: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+  };
+  var SIM = '<span class="simtag">SIMULATED</span>';
+
+  /* Adobe-style frames */
+  function adModal(inner, o) {
+    o = o || {};
+    var top = '<div class="ad-top">' + SIM + (o.close ? '<button class="ad-x" type="button" data-go="' + o.close + '" aria-label="Close">' + I.close + '</button>' : '') + '</div>';
+    var prog = o.step ? '<p class="ad-steps">Step ' + o.step + ' of 5</p><div class="ad-progress"><i style="width:' + (o.step / 5 * 100) + '%"></i></div>' : '';
+    return '<div class="ad-modal">' + top + prog + inner + '</div>';
+  }
+  function adAccount(inner) {
+    return '<header class="ad-bar"><span class="ad-tile" aria-hidden="true"></span><b>Account</b>' + SIM + '</header><div class="ad-page">' + inner + '</div>';
+  }
+  var appsAdobe = '<div class="apps" aria-hidden="true"><span class="app">Ps</span><span class="app">Ai</span><span class="app">Id</span><span class="app">+20</span></div>';
+
+  /* Microsoft-style frames */
+  function msPage(inner) {
+    return '<div class="ms-page"><div class="ms-word">Microsoft 365 ' + SIM + '</div>' + inner +
+      '<div class="ms-foot"><span>Help</span><span>About this simulation</span><span>Sources below</span></div></div>';
+  }
+  function msAccount(inner) {
+    return '<header class="ms-bar">' + I.menu + '<span>Microsoft account</span>' + SIM + '<span class="ms-av">ST</span></header><div class="ms-page">' + inner + '</div>';
+  }
+
+  /* Between-phase narration (clearly outside the mock) */
+  function simNote(text, go, label) {
+    return '<div class="sim-note"><span class="mkt__label">Simulator</span><span>' + text.charAt(0).toUpperCase() + text.slice(1) + '</span></div>' +
+      '<button class="sim-next" type="button" data-go="' + go + '" data-nocount>' + label + '</button>';
+  }
+  function simStat(label, st, tone) {
+    return '<div class="sim-stat"><span class="pill pill--' + tone + '">' + label + '</span><div class="sim-stat__row">' +
+      '<span><b>' + st.clicks + '</b>Taps</span><span><b>' + st.screens + '</b>Screens</span><span><b>' + fmtTime(st.ms) + '</b>Time</span></div></div>';
+  }
+
+  /* ================= Screens =================
+     phase: signup | cancel | after | results | home
+     end:   reaching this screen stops the phase clock     */
+  var SCREENS = {
+
+    home: {
+      phase: 'home', skin: 'neutral',
+      task: 'Pick a company. Sign up, then try to leave.',
+      render: function () {
+        function foot(b) {
+          var st = S.stats[b];
+          return S.done[b] ? '<span class="pill pill--ok">✓ Done · ' + st.signup.clicks + ' → ' + st.cancel.clicks + ' taps</span>' : '<span class="choice__steps">Join · Leave · Aftermath</span>';
+        }
+        function card(go, tile, bar, name, sub, b) {
+          return '<button class="choice" data-go="' + go + '" type="button"><span class="choice__bar"><span>' + bar + '</span><span>3 steps</span></span>' +
+            '<span class="choice__body"><span class="' + tile + '" aria-hidden="true"></span><span><span class="choice__name">' + name + '</span><span class="choice__sub">' + sub + '</span></span></span>' +
+            '<span class="choice__foot">' + foot(b) + '<span class="pill pill--dark">Start →</span></span></button>';
+        }
+        return '<div class="nt"><span class="watermark" aria-hidden="true">06</span>' +
+          '<span class="kicker">Live demo · Slide 06</span>' +
+          '<h1 class="nt-h1">Signing up takes seconds. How long does leaving take?</h1>' +
+          '<p class="nt-lead">Two simulated subscriptions, built from the cases in the talk. About two minutes. Nothing you tap is sent anywhere.</p>' +
+          '<ul class="facts"><li><b>Step 1 · Join</b>Sign up for a plan.</li>' +
+          '<li><b>Step 2 · Leave</b>Then try to cancel it. Every tap is counted.</li>' +
+          '<li><b>Step 3 · X-ray</b>Turn on X-ray to label the design tricks.</li></ul>' +
+          card('a-plans', 'ad-tile', 'Creative Cloud · Adobe-style', 'Creative Cloud', 'Creative apps on a subscription', 'adobe') +
+          card('m-plans', 'ms-tile', 'Microsoft 365 · Microsoft-style', 'Microsoft 365', 'Word, Excel and PowerPoint', 'ms') +
+          '<p class="sources">U.S. DOJ (2026); ACCC (2025); Microsoft (n.d.-b); Sheil et al. (2024)</p></div>';
+      }
+    },
+
+    /* ================= ADOBE: SIGN UP ================= */
+    'a-plans': {
+      brand: 'adobe', phase: 'signup',
+      cite: 'Price: Vigliarolo (2025). Layout modelled on a real plan page; logos removed.',
+      task: 'Sign up for Creative Cloud Pro.',
+      render: function () {
+        return adModal(
+          '<h1 class="ad-h1">Choose the plan that’s right for you.</h1>' +
+          '<p class="ad-p">You will have 14 days to cancel and get a full refund.</p>' +
+          '<p class="ad-muted">Show me plans for:</p>' +
+          '<button class="ad-select" type="button" data-toast="Only Individuals in this demo.">Individuals ' + I.down + '</button>' +
+          '<div class="ad-card ad-card--sel"><span class="ad-badge">Best value</span>' +
+            '<div class="ad-prod"><span class="ad-tile" aria-hidden="true"></span><b>Creative Cloud Pro</b></div>' +
+            '<p class="ad-p">The full toolkit for creative work, including generative AI for images, video and audio.</p>' +
+            '<p class="ad-p" style="font-weight:700;margin-bottom:4px;">What you get:</p>' +
+            '<ul class="ad-feat"><li>' + I.check + '<span>20+ apps including Photoshop, Illustrator and InDesign</span></li>' +
+            '<li>' + I.check + '<span>Cloud storage</span></li>' +
+            '<li>' + I.check + '<span>Generative AI features</span></li></ul>' +
+            '<p class="ad-price"><big>' + money(PRICE) + '</big>/mo</p>' +
+          '</div>' +
+          '<button class="ad-btn ad-btn--block" data-go="a-checkout" type="button">Continue</button>',
+          { close: 'home' });
+      }
+    },
+    'a-checkout': {
+      brand: 'adobe', phase: 'signup',
+      cite: 'Default plan type and early-termination fee placement: as alleged in U.S. Department of Justice (2026).',
+      task: 'Finish signing up.',
+      render: function () {
+        return adModal(
+          '<p class="ad-steps">1 Plan · <b>2 Payment</b></p>' +
+          '<h1 class="ad-h1 ad-h1--sm">Creative Cloud Pro</h1>' +
+          '<p class="ad-muted" style="margin-bottom:12px;">Choose a plan type</p>' +
+          '<label class="ad-opt xr-hl"><input type="radio" name="ptype" checked><span><b>Annual, billed monthly<em>MOST POPULAR</em></b>' + money(PRICE) + '/mo</span></label>' +
+          xr('Preselection', 'The 12-month commitment is ticked for you.', 'As alleged in U.S. DOJ (2026)') +
+          '<label class="ad-opt"><input type="radio" name="ptype"><span><b>Annual, prepaid</b>Pay for the year up front</span></label>' +
+          '<label class="ad-opt"><input type="radio" name="ptype"><span><b>Monthly</b>Cancel anytime, higher monthly price</span></label>' +
+          '<div style="height:8px"></div>' +
+          '<div class="ad-ro"><span>Email</span><span>student@example.com</span></div>' +
+          '<div class="ad-ro"><span>Card</span><span>•••• 4242 (demo)</span></div>' +
+          '<div class="ad-ro" style="border-bottom:0;"><span>Due today</span><b>' + money(PRICE) + '</b></div>' +
+          '<button class="ad-btn ad-btn--block" data-go="a-welcome" type="button">Agree and subscribe</button>' +
+          '<p class="fine xr-hl" style="margin-top:14px;">By clicking “Agree and subscribe”, you agree to the Subscription and Cancellation Terms. Annual, billed monthly. Your plan renews automatically. If you cancel after 14 days, a fee applies.' +
+            '<span class="tip"><button class="tip__btn" type="button" data-tip data-nocount aria-label="Fee details"><i>i</i></button>' +
+            '<span class="tip__box">Cancel after 14 days and you’ll be charged a lump sum of 50% of your remaining annual commitment.</span></span></p>' +
+          xr('Hidden cost', 'The early-termination fee is in grey fine print, with the amount behind a tiny ⓘ.', 'As alleged in U.S. DOJ (2026)'),
+          { close: 'a-plans' });
+      }
+    },
+    'a-welcome': {
+      brand: 'adobe', phase: 'signup', end: true,
+      cite: 'Simulation.',
+      task: 'Done. Now try to leave.',
+      render: function () {
+        return adModal(
+          '<div class="ad-check">' + I.tick + '</div>' +
+          '<h1 class="ad-h1">Welcome to Creative Cloud Pro.</h1>' +
+          '<p class="ad-p">Your apps are ready to install.</p>' +
+          simStat('Signing up took', S.stats.adobe.signup, 'ok') +
+          simNote('three months later, money is tight. Cancel your plan. The clock starts when you tap below.', 'a-acct', 'Now try to cancel →'));
+      }
+    },
+
+    /* ================= ADOBE: CANCEL ================= */
+    'a-acct': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Obstruction (“roach motel”): Sheil et al. (2024); Gray et al. (2024).',
+      task: 'Cancel your Creative Cloud Pro plan.',
+      render: function () {
+        function row(label, sub, go) {
+          return '<button class="ad-row" type="button" ' + (go ? 'data-go="' + go + '"' : 'data-toast="Nothing about cancelling here. Keep looking."') + '><span><b>' + label + '</b><span>' + sub + '</span></span>' + I.chev + '</button>';
+        }
+        return adAccount(
+          '<h1 class="ad-h1 ad-h1--sm">Hi, Student</h1><p class="ad-muted" style="margin-bottom:16px;">Manage your account</p>' +
+          '<div class="ad-list xr-hl">' +
+            row('Overview', 'Apps, storage and activity') + row('Profile', 'Name, photo and language') +
+            row('Security', 'Password and sign-in') + row('Plans and payment', 'Billing and invoices', 'a-plans2') +
+            row('Communication', 'Email preferences') + row('Privacy', 'Data and permissions') +
+          '</div>' + xr('Obstruction', 'No “cancel” anywhere on the first screen. You have to hunt.', 'Sheil et al. (2024)'));
+      }
+    },
+    'a-plans2': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Simulation.',
+      task: 'Cancel your Creative Cloud Pro plan.',
+      render: function () {
+        return adAccount(
+          '<h1 class="ad-h1 ad-h1--sm">Plans and payment</h1>' +
+          '<div class="ad-card"><div class="ad-prod" style="margin:0 0 10px;"><span class="ad-tile" style="width:44px;height:44px;border-radius:10px;" aria-hidden="true"></span><b style="font-size:19px;">Creative Cloud Pro</b></div>' +
+            '<p class="ad-muted">Annual, billed monthly · month ' + MONTH + ' of ' + TERM + '</p>' +
+            '<p class="ad-price" style="margin-top:6px;"><big>' + money(PRICE) + '</big>/mo</p>' + appsAdobe +
+            '<button class="ad-btn ad-btn--block" data-go="a-manage" type="button">Manage plan</button>' +
+            '<button class="ad-btn ad-btn--outline ad-btn--block" type="button" data-toast="Invoices. Not what you need.">View invoices</button>' +
+          '</div>');
+      }
+    },
+    'a-manage': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Interface interference: Gray et al. (2024).',
+      task: 'Cancel your Creative Cloud Pro plan.',
+      render: function () {
+        return adAccount(
+          '<h1 class="ad-h1 ad-h1--sm">Manage your plan</h1><p class="ad-p">Get more out of Creative Cloud.</p>' +
+          '<button class="ad-btn ad-btn--block" type="button" data-toast="That adds more apps. Still subscribed.">Add more apps</button>' +
+          '<button class="ad-btn ad-btn--outline ad-btn--block" type="button" data-toast="That changes your plan. Still subscribed.">Change plan</button>' +
+          '<button class="ad-btn ad-btn--outline ad-btn--block" type="button" data-toast="Card updated. Still subscribed.">Update payment</button>' +
+          '<div style="height:28px"></div>' +
+          '<button class="ad-quiet xr-hl" type="button" data-go="a-reason">Cancel your plan</button>' +
+          xr('Interface interference', 'Upsells are big buttons. Cancelling is a small grey link.', 'Gray et al. (2024)'));
+      }
+    },
+    'a-reason': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Obstruction: Sheil et al. (2024).',
+      task: 'Keep going. Cancel the plan.',
+      render: function () {
+        var reasons = ['It’s too expensive', 'I don’t use it enough', 'I’m switching to another product', 'I only needed it for a project', 'Technical problems', 'Other'];
+        return adModal(
+          '<h1 class="ad-h1">Why do you want to cancel?</h1><p class="ad-p">Please choose a reason to continue.</p>' +
+          '<div class="xr-hl">' + reasons.map(function (r) {
+            return '<label class="ad-opt"><input type="radio" name="reason"><span><b>' + r + '</b></span></label>';
+          }).join('') + '</div>' +
+          xr('Obstruction', 'A compulsory survey before you are allowed to continue.', 'Sheil et al. (2024)') +
+          '<div style="height:8px"></div>' +
+          '<button class="ad-btn ad-btn--block" id="reason-next" data-go="a-offer1" type="button" disabled>Continue</button>' +
+          '<button class="ad-btn ad-btn--outline ad-btn--block" type="button" data-go="a-kept">Keep my plan</button>',
+          { step: 1, close: 'a-plans2' });
+      },
+      mount: function (root) {
+        var next = root.querySelector('#reason-next');
+        root.querySelectorAll('input[name=reason]').forEach(function (r) {
+          r.addEventListener('change', function () { next.disabled = false; });
+        });
+      }
+    },
+    'a-offer1': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Repeated retention offers in the cancel flow: as alleged in U.S. DOJ (2026); nagging, Gray et al. (2024).',
+      task: 'Keep going. Cancel the plan.',
+      render: function () {
+        return adModal(
+          '<div class="ad-card ad-card--sel" style="margin-top:0;"><span class="ad-badge">Special offer</span>' +
+            '<div style="height:30px"></div><h1 class="ad-h1">Wait! Get 2 months free.</h1>' +
+            '<p class="ad-p">Stay with Creative Cloud Pro and we’ll take ' + money(PRICE * 2) + ' off your next bills.</p>' +
+            '<button class="ad-btn ad-btn--block xr-hl" data-go="a-kept" type="button">Accept offer</button>' +
+          '</div>' +
+          '<button class="ad-quiet" data-go="a-offer2" type="button">No thanks, continue to cancel</button>' +
+          xr('Nagging', 'Offer number one. Accepting keeps you in the annual plan.', 'Gray et al. (2024); U.S. DOJ (2026)'),
+          { step: 2, close: 'a-plans2' });
+      }
+    },
+    'a-offer2': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Nagging: Gray et al. (2024).',
+      task: 'Keep going. Cancel the plan.',
+      render: function () {
+        return adModal(
+          '<h1 class="ad-h1">Before you go: switch to a single app?</h1>' +
+          '<p class="ad-p">Keep Photoshop and your cloud storage on a smaller plan. Your files stay synced.</p>' +
+          '<button class="ad-btn ad-btn--block xr-hl" type="button" data-go="a-kept">Switch plan</button>' +
+          '<button class="ad-btn ad-btn--outline ad-btn--block" type="button" data-go="a-kept">Chat with an agent</button>' +
+          '<div style="height:12px"></div><button class="ad-quiet" data-go="a-fee" type="button">No thanks, continue to cancel</button>' +
+          xr('Nagging', 'Offer number two. Every exit page sells you something.', 'Gray et al. (2024)'),
+          { step: 3, close: 'a-plans2' });
+      }
+    },
+    'a-fee': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Early-termination fee of 50% of the remaining commitment: as alleged in U.S. DOJ (2026). Figure is illustrative (month ' + MONTH + ' of ' + TERM + ' at ' + money(PRICE) + ').',
+      task: 'Keep going. Cancel the plan.',
+      render: function () {
+        return adModal(
+          '<h1 class="ad-h1">Review what you’ll pay</h1>' +
+          '<div class="ad-card xr-hl"><p class="ad-muted">Early termination fee, billed today</p>' +
+            '<p class="ad-fee">' + money(FEE) + '</p>' +
+            '<p class="ad-muted">50% of your remaining ' + (TERM - MONTH) + ' monthly payments on your annual plan.</p></div>' +
+          xr('Hidden cost, revealed late', 'The first clear number on the fee, four steps into leaving. At sign-up it sat in fine print.', 'As alleged in U.S. DOJ (2026)') +
+          '<button class="ad-btn ad-btn--block" data-go="a-kept" type="button">Keep my plan and pay nothing extra</button>' +
+          '<div style="height:8px"></div><button class="ad-quiet" data-go="a-shame" type="button">Continue</button>',
+          { step: 4, close: 'a-plans2' });
+      }
+    },
+    'a-shame': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Confirmshaming: Gray et al. (2024).',
+      task: 'Keep going. Cancel the plan.',
+      render: function () {
+        return adModal(
+          '<h1 class="ad-h1">Are you sure you want to lose everything?</h1>' +
+          '<p class="ad-p">You’ll lose Photoshop, Illustrator, InDesign, your cloud fonts, your libraries and your cloud storage. Your creative work deserves better.</p>' +
+          appsAdobe + '<div style="height:10px"></div>' +
+          '<button class="ad-btn ad-btn--block" data-go="a-kept" type="button">Keep my creative tools</button>' +
+          '<div style="height:8px"></div><button class="ad-quiet xr-hl" data-go="a-confirm" type="button">I understand, I don’t need my creative work</button>' +
+          xr('Confirmshaming', 'The “leave” option is worded to make you feel bad for choosing it.', 'Gray et al. (2024)'),
+          { step: 5, close: 'a-plans2' });
+      }
+    },
+    'a-confirm': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Simulation.',
+      task: 'Last step. Confirm.',
+      render: function () {
+        return adModal(
+          '<h1 class="ad-h1">Confirm cancellation</h1>' +
+          '<label class="ad-opt"><input type="checkbox" id="ack"><span><b>I understand I will be charged ' + money(FEE) + ' today</b>and my apps will stop working at the end of my billing period.</span></label>' +
+          '<div style="height:8px"></div><button class="ad-btn ad-btn--block" id="confirm-btn" data-go="a-done" type="button" disabled>Confirm cancellation</button>',
+          { close: 'a-plans2' });
+      },
+      mount: function (root) {
+        var b = root.querySelector('#confirm-btn');
+        root.querySelector('#ack').addEventListener('change', function (e) { b.disabled = !e.target.checked; });
+      }
+    },
+    'a-kept': {
+      brand: 'adobe', phase: 'cancel',
+      cite: 'Simulation.',
+      task: 'You are still subscribed. Try again?',
+      render: function () {
+        return adAccount(
+          '<div class="msg msg--warn">Great news! You’re staying with Creative Cloud Pro.<small>Still on the annual plan. The commitment keeps running.</small></div>' +
+          '<h1 class="ad-h1 ad-h1--sm">Still subscribed.</h1>' +
+          '<p class="ad-p">One wrong tap and you are back where you started.</p>' +
+          '<button class="ad-btn ad-btn--outline ad-btn--block" data-go="a-acct" type="button">Start cancelling again</button>');
+      }
+    },
+    'a-done': {
+      brand: 'adobe', phase: 'cancel', end: true,
+      cite: 'Adobe (n.d.): apps stop working at the end of the billing period. Settlement: U.S. DOJ (2026); Adobe denies wrongdoing.',
+      task: 'You left. Now see what happens next.',
+      render: function () {
+        return adAccount(
+          '<div class="msg msg--bad">Your plan has been cancelled.<small>' + money(FEE) + ' charged today.</small></div>' +
+          '<h1 class="ad-h1 ad-h1--sm">Cancelled.</h1>' +
+          '<p class="ad-p">Your apps stop working at the end of your billing period.</p>' +
+          simStat('Leaving took', S.stats.adobe.cancel, 'danger') +
+          simNote('in March 2026 Adobe agreed a US$150 million settlement over hidden fees and obstructive cancellation. Adobe denies wrongdoing.', 'a-after', 'See what happens next →'));
+      }
+    },
+
+    /* ================= ADOBE: AFTERMATH ================= */
+    'a-after': {
+      brand: 'adobe', phase: 'after', skin: 'desk',
+      cite: 'Adobe (n.d.); slide 3 of the talk.',
+      task: 'Try to open your work.',
+      render: function () {
+        function a(code, name) {
+          return '<button class="locked" type="button" data-toast="' + name + ': your plan has ended. Subscribe to keep using this app."><span class="app">' + code + '</span>' + name + '<small>LOCKED</small></button>';
+        }
+        return '<div class="desk"><div class="desk-bar"><span class="ad-tile" aria-hidden="true"></span>Creative Cloud desktop' + SIM + '</div>' +
+          '<h1 class="msg msg--bad" style="margin-bottom:14px;">● Billing ended<small>Your plan has ended. Your apps are disabled.</small></h1>' +
+          '<div class="locked-apps">' + a('Ps', 'Photoshop') + a('Ai', 'Illustrator') + a('Id', 'InDesign') + '</div>' +
+          '<ul class="files"><li>portfolio_final.psd <span>3 years of work</span></li><li>client_logo.ai <span>Due Friday</span></li><li>zine_layout.indd <span>Print run</span></li></ul>' +
+          '<p style="color:#B8B8B8;font-size:15px;">Your files are still on your disk. The tool that opens them properly is gone.</p>' +
+          xr('Lock-out', 'After years of payments, nothing is yours to keep.', 'Adobe (n.d.)') +
+          '<button class="sim-next" style="background:#fff;color:#111;" type="button" data-go="results">See your results →</button></div>';
+      }
+    },
+
+    /* ================= MICROSOFT: SIGN UP ================= */
+    'm-plans': {
+      brand: 'ms', phase: 'signup',
+      cite: 'Pre-Copilot Personal price in Australia: ACCC (2025). Layout modelled on real plan pages; logos removed.',
+      task: 'Sign up for Microsoft 365 Personal.',
+      render: function () {
+        return msPage(
+          '<div class="ms-tabs"><button class="ms-tab ms-tab--on" type="button">For home</button><button class="ms-tab" type="button" data-toast="Home plans only in this demo.">For business</button></div>' +
+          '<h1 class="ms-h1">Find the right Microsoft 365 plan for you</h1>' +
+          '<div class="ms-card"><h2>Microsoft 365 Personal</h2><p class="ms-sub">For one person</p>' +
+            '<p class="ms-price">AUD ' + AUD_OLD + '.00<small>/year</small></p>' +
+            '<ul class="ms-feat"><li>' + I.check + '<span>Word, Excel, PowerPoint and Outlook</span></li>' +
+            '<li>' + I.check + '<span>1 TB of cloud storage</span></li>' +
+            '<li>' + I.check + '<span>Works on PCs, Macs, phones and tablets</span></li></ul>' +
+            '<button class="ms-btn ms-btn--block" data-go="m-checkout" type="button">Buy now</button>' +
+          '</div>');
+      }
+    },
+    'm-checkout': {
+      brand: 'ms', phase: 'signup',
+      cite: 'Simulation. No sign-in page is reproduced; the demo account is prefilled.',
+      task: 'Finish signing up.',
+      render: function () {
+        return msPage(
+          '<h1 class="ms-h1">Checkout</h1>' +
+          '<div class="ms-row"><span class="ms-av">ST</span><span class="grow">Student<small>student@example.com (demo)</small></span></div>' +
+          '<div class="ms-row"><span class="grow">Payment<small>Visa •••• 4242 (demo)</small></span><button class="ms-link" type="button" data-toast="Demo card only.">Change</button></div>' +
+          '<div class="ms-row"><span class="grow">Microsoft 365 Personal<small>Billed yearly</small></span><b>AUD ' + AUD_OLD + '.00</b></div>' +
+          '<div style="height:18px"></div><button class="ms-btn ms-btn--block" data-go="m-welcome" type="button">Subscribe</button>' +
+          '<p class="fine" style="margin-top:12px;">Recurring billing. Renews automatically each year at the then-current price unless cancelled.</p>');
+      }
+    },
+    'm-welcome': {
+      brand: 'ms', phase: 'signup', end: true,
+      cite: 'Simulation.',
+      task: 'Done. Now skip ahead a year.',
+      render: function () {
+        return msPage(
+          '<div class="ad-check" style="margin:0 auto 12px;background:#E5F1FB;color:#0067B8;">' + I.tick + '</div>' +
+          '<h1 class="ms-h1 ms-h1--c">Thanks for your order</h1><p class="ms-p ms-p--c">Install your apps and you’re ready to go.</p>' +
+          simStat('Signing up took', S.stats.ms.signup, 'ok') +
+          simNote('a year later an email arrives. You only use Word and Excel, and you do not want to pay for an AI assistant you never asked for.', 'm-email', 'Open the email →'));
+      }
+    },
+
+    /* ================= MICROSOFT: PRICE RISE / CANCEL ================= */
+    'm-email': {
+      brand: 'ms', phase: 'cancel',
+      cite: 'Two options presented (pay more or cancel): as alleged in ACCC (2025); before the Federal Court.',
+      task: 'Keep Word and Excel, without paying for Copilot.',
+      render: function () {
+        return '<div class="ol-top">' + I.back + '<span>Inbox</span>' + SIM + '</div>' +
+          '<h1 class="ol-subj">Your subscription now includes Copilot</h1>' +
+          '<div class="ol-from"><span class="ol-av">M</span><span>Microsoft 365<small>To: student@example.com · 9:41</small></span></div>' +
+          '<div class="ol-body"><div class="ol-hero"><h2>AI is now part of your plan.</h2></div>' +
+          '<p class="ms-p">Microsoft 365 Personal now includes Copilot. At your next renewal your price will be <b>AUD ' + AUD_NEW + '.00/year</b> (currently AUD ' + AUD_OLD + '.00).</p>' +
+          '<div class="xr-hl"><p class="ms-p"><b>No action is needed</b> to keep your subscription.</p>' +
+          '<p class="ms-p" style="font-size:14px;color:#605E5C;">If you don’t want to pay the new price, you can cancel your subscription before your renewal date.</p></div>' +
+          xr('Forced choice', 'Only two options: pay ' + PCT + '% more, or cancel. A cheaper plan without Copilot is not mentioned.', 'As alleged in ACCC (2025)') +
+          '<button class="ms-btn ms-btn--block" data-go="m-kept" type="button">Keep my subscription</button>' +
+          '<button class="ms-btn ms-btn--sec ms-btn--block" data-go="m-subs" type="button">Manage subscription</button></div>';
+      }
+    },
+    'm-subs': {
+      brand: 'ms', phase: 'cancel',
+      cite: 'Cheaper plan not shown outside the cancel flow: as alleged in ACCC (2025).',
+      task: 'Keep Word and Excel, without paying for Copilot.',
+      render: function () {
+        return msAccount(
+          '<h1 class="ms-h1">Subscriptions</h1>' +
+          '<div class="ms-card xr-hl"><h2>Microsoft 365 Personal</h2><p class="ms-sub">Includes Copilot · Recurring billing on</p>' +
+            '<p class="ms-price">AUD ' + AUD_NEW + '.00<small>/year from your next renewal</small></p>' +
+            '<button class="ms-btn ms-btn--block" type="button" data-toast="Only bigger plans here, like Family.">Upgrade</button>' +
+            '<button class="ms-btn ms-btn--sec ms-btn--block" type="button" data-toast="Payment updated. Still AUD ' + AUD_NEW + '.">Update payment method</button>' +
+            '<div style="height:6px"></div><button class="ms-quiet" type="button" data-go="m-cancel">Cancel subscription</button>' +
+          '</div>' +
+          xr('Hidden alternative', 'No cheaper option on the subscription page, even under “upgrade”.', 'As alleged in ACCC (2025)'));
+      }
+    },
+    'm-cancel': {
+      brand: 'ms', phase: 'cancel',
+      cite: '“Classic” plan revealed only in the cancellation flow: as alleged in ACCC (2025); before the Federal Court.',
+      task: 'Keep Word and Excel, without paying for Copilot.',
+      render: function () {
+        return msAccount(
+          '<h1 class="ms-h1">Before you cancel</h1><p class="ms-p">Here are some other options.</p>' +
+          '<div class="ms-card xr-hl" style="border:2px solid #0067B8;"><span class="ms-pill">Only shown here</span>' +
+            '<h2>Microsoft 365 Personal Classic</h2><p class="ms-sub">Word, Excel, PowerPoint and 1 TB. No Copilot.</p>' +
+            '<p class="ms-price">AUD ' + AUD_OLD + '.00<small>/year</small></p>' +
+            '<button class="ms-btn ms-btn--block" data-go="m-classic" type="button">Switch to Personal Classic</button></div>' +
+          xr('Revealed only on exit', 'The plan you wanted existed the whole time. It appears only once you try to leave.', 'As alleged in ACCC (2025)') +
+          '<button class="ms-btn ms-btn--sec ms-btn--block" data-go="m-confirm" type="button">Cancel subscription</button>');
+      },
+      mount: function () {
+        if (S.msRevealShown) return;
+        S.msRevealShown = true;
+        setTimeout(function () {
+          if (S.screen !== 'm-cancel') return;
+          var o = document.createElement('div');
+          o.className = 'reveal';
+          o.innerHTML = '<div class="reveal__box" role="dialog" aria-modal="true" aria-labelledby="rv-h"><span class="kicker">What just happened</span>' +
+            '<h3 id="rv-h">This option existed all along.</h3>' +
+            '<p>It was not in the email, and not on the subscription page. Australia’s regulator alleges that 2.7 million subscribers were steered this way: pay up to 45% more, or cancel.</p>' +
+            '<p class="sources">ACCC (2025); before the Federal Court</p>' +
+            '<button class="sim-next" type="button" data-nocount id="rv-ok">Got it</button></div>';
+          $('device').appendChild(o);
+          var ok = o.querySelector('#rv-ok');
+          ok.focus();
+          ok.addEventListener('click', function () { o.remove(); });
+        }, 700);
+      }
+    },
+    'm-confirm': {
+      brand: 'ms', phase: 'cancel',
+      cite: 'Microsoft (n.d.-b): after expiry, apps go into reduced functionality mode.',
+      task: 'Last step. Confirm.',
+      render: function () {
+        return msAccount(
+          '<h1 class="ms-h1">Turn off recurring billing?</h1>' +
+          '<p class="ms-p">When your subscription ends:</p>' +
+          '<ul class="ms-feat"><li><span class="ms-x">✕</span><span>Word, Excel and PowerPoint become read-only</span></li><li><span class="ms-x">✕</span><span>Files over your free storage limit may stop syncing</span></li></ul>' +
+          '<button class="ms-btn ms-btn--block" data-go="m-kept" type="button">Keep subscription</button>' +
+          '<button class="ms-btn ms-btn--sec ms-btn--block" data-go="m-done" type="button">Turn off recurring billing</button>');
+      }
+    },
+    'm-kept': {
+      brand: 'ms', phase: 'cancel',
+      cite: 'Simulation.',
+      task: 'You are paying more. Want the cheaper plan?',
+      render: function () {
+        return msAccount(
+          '<div class="msg msg--warn">You’re all set.<small>Renews at AUD ' + AUD_NEW + '.00/year.</small></div>' +
+          '<h1 class="ms-h1">You’ll pay ' + PCT + '% more.</h1>' +
+          '<p class="ms-p">Most people stop here. They never learn that a cheaper plan existed.</p>' +
+          '<button class="ms-btn ms-btn--sec ms-btn--block" data-go="m-subs" type="button">Look for a cheaper option</button>');
+      }
+    },
+    'm-classic': {
+      brand: 'ms', phase: 'cancel', end: true,
+      cite: 'As alleged in ACCC (2025); before the Federal Court.',
+      task: 'Found it. Now see what cancelling would mean.',
+      render: function () {
+        return msAccount(
+          '<div class="msg msg--ok">Switched to Personal Classic<small>AUD ' + AUD_OLD + '.00/year, no Copilot.</small></div>' +
+          '<h1 class="ms-h1">You found the cheaper plan.</h1>' +
+          '<p class="ms-p">Only because you started to cancel. Anyone who tapped “Keep my subscription” in the email pays AUD ' + AUD_NEW + '.</p>' +
+          simStat('Finding it took', S.stats.ms.cancel, 'danger') +
+          simNote('now imagine you had cancelled instead.', 'm-after', 'What if you had cancelled? →'));
+      }
+    },
+    'm-done': {
+      brand: 'ms', phase: 'cancel', end: true,
+      cite: 'Microsoft (n.d.-b).',
+      task: 'You left. Now open your thesis.',
+      render: function () {
+        return msAccount(
+          '<div class="msg msg--bad">Recurring billing is off.<small>Your subscription ends at renewal.</small></div>' +
+          '<h1 class="ms-h1">Subscription cancelled</h1>' +
+          '<p class="ms-p">You never saw the cheaper plan, or you saw it too late.</p>' +
+          simStat('Leaving took', S.stats.ms.cancel, 'danger') +
+          simNote('your renewal date has passed. Open your thesis.', 'm-after', 'Open your documents →'));
+      }
+    },
+
+    /* ================= MICROSOFT: AFTERMATH ================= */
+    'm-after': {
+      brand: 'ms', phase: 'after',
+      cite: 'Microsoft (n.d.-b): reduced functionality mode; slide 3 of the talk.',
+      task: 'Try to finish your thesis.',
+      render: function () {
+        return '<div class="wd-top">' + I.back + '<span>Thesis_final_v7</span>' + SIM + '</div>' +
+          '<div class="wd-msg xr-hl"><b>UNLICENSED PRODUCT</b> Most features have been turned off because your subscription has ended. ' +
+            '<button class="ms-link" type="button" data-toast="Reactivating costs AUD ' + AUD_NEW + ' a year.">Reactivate</button></div>' +
+          '<div class="wd-tools">' +
+            '<button class="rib rib--on" type="button" data-toast="Viewing works. Scroll the document.">View ✓</button>' +
+            '<button class="rib rib--off" type="button" data-toast="Reactivate Microsoft 365 to edit this document.">Edit ✕</button>' +
+            '<button class="rib rib--off" type="button" data-toast="Reactivate Microsoft 365 to save changes.">Save ✕</button>' +
+            '<button class="rib rib--off" type="button" data-toast="Reactivate Microsoft 365 to create new documents.">New ✕</button>' +
+          '</div><div class="wd-page">' +
+            '<h1 style="font-size:18px;font-weight:700;">Chapter 4: Discussion</h1>' +
+            '<p style="margin-top:12px;">The findings suggest that consumers who rent their tools rather than own them face a different balance of power after purchase. [Two pages left to write.]</p>' +
+            '<p>Your work is right here. You can read every word of it. You cannot change one.</p>' +
+            '<p><b>Deadline: Friday.</b></p>' +
+            xr('Lock-out', 'View-only. Your own document, held behind a payment.', 'Microsoft (n.d.-b)') +
+            '<button class="sim-next" type="button" data-go="results">See your results →</button>' +
+          '</div>';
+      }
+    },
+
+    /* ================= RESULTS ================= */
+    results: {
+      phase: 'results', skin: 'neutral',
+      task: 'Compare signing up with leaving.',
+      render: function () {
+        var b = S.brand || 'adobe';
+        var st = S.stats[b];
+        var name = b === 'adobe' ? 'Creative Cloud' : 'Microsoft 365';
+        var other = b === 'adobe' ? 'm-plans' : 'a-plans';
+        var otherName = b === 'adobe' ? 'Microsoft 365' : 'Creative Cloud';
+        var ratio = st.signup.clicks ? (st.cancel.clicks / st.signup.clicks) : 0;
+        function metric(title, a, c, fmt) {
+          var max = Math.max(a, c, 1);
+          return '<div class="metric"><p class="metric__label">' + title + '</p>' +
+            '<div class="bar-row"><span>Join</span><div class="bar-track"><div class="bar bar--su" data-w="' + (a / max * 100) + '"></div></div><b>' + fmt(a) + '</b></div>' +
+            '<div class="bar-row"><span>Leave</span><div class="bar-track"><div class="bar bar--ca" data-w="' + (c / max * 100) + '"></div></div><b>' + fmt(c) + '</b></div></div>';
+        }
+        var plain = function (n) { return String(n); };
+        var line = b === 'adobe'
+          ? 'Leaving took <b>' + ratio.toFixed(1) + '×</b> the taps of joining, and cost ' + money(FEE) + ' on the way out.'
+          : 'The cheaper plan was there all along. You only saw it <b>inside the cancel flow</b>.';
+        return '<div class="nt"><span class="watermark" aria-hidden="true">06</span>' +
+          '<span class="kicker">Your results · ' + name + '</span>' +
+          '<h1 class="nt-h1">Easy to check in. Hard to check out.</h1>' +
+          '<p class="ratio">' + line + '</p>' +
+          metric('Taps', st.signup.clicks, st.cancel.clicks, plain) +
+          metric('Screens', st.signup.screens, st.cancel.screens, plain) +
+          metric('Time', st.signup.ms, st.cancel.ms, fmtTime) +
+          '<div class="banner">“You lose future updates, not your past work. That is the line between a fee and a lease.”</div>' +
+          '<div class="sim-note"><span class="mkt__label">Marketer’s decision</span><span>Fair design: a one-tap exit, prices shown up front, a buy option, and files you can still use after you stop paying.</span></div>' +
+          '<button class="sim-next" data-go="' + other + '" type="button">Try ' + otherName + ' →</button>' +
+          '<button class="sim-ghost" data-go="home" type="button">Back to start</button>' +
+          '<p class="sources">Sheil et al. (2024); U.S. DOJ (2026); ACCC (2025)</p></div>';
+      },
+      mount: function (root) {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            root.querySelectorAll('.bar').forEach(function (el) { el.style.width = el.getAttribute('data-w') + '%'; });
+          });
+        });
+      }
+    }
+  };
+
+  /* ================= Engine ================= */
+  function go(id) {
+    var sc = SCREENS[id];
+    if (!sc) return;
+    var now = performance.now();
+    if (sc.brand) S.brand = sc.brand;
+    if (sc.phase === 'signup' || sc.phase === 'cancel') {
+      var prev = SCREENS[S.screen];
+      if (!prev || prev.phase !== sc.phase || prev.end) {
+        // A new phase begins (entering it from another phase, or re-running it).
+        if (sc.phase === 'signup') { S.stats[sc.brand] = blank(); S.done[sc.brand] = false; S.msRevealShown = false; }
+        S.stats[sc.brand][sc.phase] = { clicks: 0, screens: 0, ms: 0 };
+        S.t0 = now; S.running = true;
+      }
+      S.phase = sc.phase;
+      var st = S.stats[sc.brand][sc.phase];
+      st.screens++;
+      if (sc.end) { st.ms = now - S.t0; S.running = false; }
+    } else {
+      S.phase = sc.phase;
+      S.running = false;
+      if (sc.phase === 'results' && S.brand) S.done[S.brand] = true;
+    }
+    S.screen = id;
+    clearTimeout(toastTimer); $('toast').classList.remove('is-on');
+    var old = document.querySelector('.reveal'); if (old) old.remove();
+    render();
+  }
+
+  function render() {
+    var sc = SCREENS[S.screen];
+    var skin = sc.skin || (sc.brand === 'ms' ? 'ms' : 'adobe');
+    stage.innerHTML = '<div class="screen skin-' + skin + '" id="screen"><div class="body">' + sc.render() + '</div>' +
+      (sc.cite ? '<details class="based"><summary>Illustrative · show the evidence</summary><p>' + sc.cite + '</p></details>' : '') + '</div>';
+    var root = $('screen');
+    if (sc.mount) sc.mount(root);
+    $('task').textContent = sc.task || '';
+    stage.scrollTop = 0;
+    window.scrollTo(0, 0);
+    var h = root.querySelector('h1');
+    if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { h.focus(); } }
+    hud();
+    scorecard();
+  }
+
+  function hud() {
+    var labels = { signup: 'Joining', cancel: 'Leaving', after: 'After', results: 'Results', home: 'Ready' };
+    var ph = S.phase || 'home';
+    var el = $('hud-phase');
+    el.textContent = labels[ph] || 'Ready';
+    el.setAttribute('data-phase', ph === 'signup' || ph === 'cancel' ? ph : 'idle');
+    var st = (S.brand && (ph === 'signup' || ph === 'cancel')) ? S.stats[S.brand][ph] : null;
+    $('hud-clicks').textContent = st ? st.clicks : '–';
+    $('hud-screens').textContent = st ? st.screens : '–';
+    $('hud-time').textContent = st ? fmtTime(S.running ? performance.now() - S.t0 : st.ms) : '–';
+  }
+
+  function scorecard() {
+    var b = S.brand;
+    $('score-label').textContent = b ? 'Scorecard · ' + (b === 'adobe' ? 'Creative Cloud' : 'Microsoft 365') : 'Scorecard';
+    var st = b ? S.stats[b] : null;
+    function cell(phase, key) {
+      if (!st) return '–';
+      var s = st[phase];
+      if (!s.screens) return '–';
+      if (key === 'ms') {
+        var live = S.running && S.phase === phase;
+        if (!live && !s.ms) return '–';
+        return fmtTime(live ? performance.now() - S.t0 : s.ms);
+      }
+      return s[key];
+    }
+    $('sc-su-c').textContent = cell('signup', 'clicks');
+    $('sc-ca-c').textContent = cell('cancel', 'clicks');
+    $('sc-su-s').textContent = cell('signup', 'screens');
+    $('sc-ca-s').textContent = cell('cancel', 'screens');
+    $('sc-su-t').textContent = cell('signup', 'ms');
+    $('sc-ca-t').textContent = cell('cancel', 'ms');
+  }
+
+  setInterval(function () { if (S.running) { hud(); scorecard(); } }, 100);
+
+  /* Count taps first (capture), then route them. */
+  stage.addEventListener('click', function (e) {
+    if (!S.running) return;
+    var t = e.target.closest('button, a, input');
+    if (!t || t.closest('[data-nocount]')) return;
+    S.stats[S.brand][S.phase].clicks++;
+    hud(); scorecard();
+  }, true);
+
+  stage.addEventListener('click', function (e) {
+    var tip = e.target.closest('[data-tip]');
+    if (tip) { tip.parentElement.classList.toggle('is-open'); return; }
+    var t = e.target.closest('[data-go], [data-toast]');
+    if (!t) return;
+    if (t.hasAttribute('data-toast')) toast(t.getAttribute('data-toast'));
+    if (t.hasAttribute('data-go')) go(t.getAttribute('data-go'));
+  });
+
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('is-on'); }, 2400);
+  }
+
+  function setXray(on) {
+    S.xray = on;
+    document.body.classList.toggle('xray-on', on);
+    $('btn-xray').setAttribute('aria-pressed', String(on));
+  }
+  function reset() {
+    S.stats = { adobe: blank(), ms: blank() };
+    S.done = { adobe: false, ms: false };
+    S.brand = null; S.phase = null; S.running = false; S.msRevealShown = false;
+    go('home');
+  }
+  $('btn-xray').addEventListener('click', function () { setXray(!S.xray); });
+  $('btn-reset').addEventListener('click', function () {
+    if (S.screen !== 'home' && !window.confirm('Start over? Your scores will be cleared.')) return;
+    reset();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = (e.key || '').toLowerCase();
+    if (k === 'x') setXray(!S.xray);
+    else if (k === 'r') reset();
+    else if (k === 'h') go('home');
+    else if (k === 'escape') { var o = document.querySelector('.reveal'); if (o) o.remove(); }
+  });
+
+  // Deep links: #adobe, #ms, and add "xray" (e.g. #adobe-xray) to start with labels on.
+  var hash = location.hash.slice(1);
+  if (/xray/.test(hash)) setXray(true);
+  if (/adobe/.test(hash)) go('a-plans');
+  else if (/ms/.test(hash)) go('m-plans');
+  else go('home');
+})();
+</script>
+</body>
+</html>
